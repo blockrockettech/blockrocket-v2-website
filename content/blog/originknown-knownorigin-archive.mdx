@@ -1,0 +1,97 @@
+---
+title: "OriginKnown: A Home for KnownOrigin's History"
+excerpt: "KnownOrigin's marketplace has closed, but 48,000+ artworks and 32 contracts are still on Ethereum. OriginKnown is the archive we built so that history stays findable, and here's how it works under the hood."
+date: '2026-12-10'
+thumbLabel: OriginKnown
+readTime: '6 min read'
+coverImage: blog/originknown-mosaic.jpg
+coverImageBg: '#000'
+tags:
+  - label: OriginKnown
+    highlight: true
+  - label: NFTs
+  - label: Ethereum
+  - label: AI Agents
+---
+
+We spent years building **[KnownOrigin](/blog/knownorigin-pioneer-digital-art-nft-marketplace)** with David Moore: every feature, every contract, the ups and downs, the drama and, finally, the acquisition by eBay. For a good chunk of that time it had our attention **24 hours a day, 7 days a week**.
+
+The marketplace has long since closed, and recently we noticed something that bothered us more than we expected: **we are starting to forget how it all worked**. Not just the code, the art too. Thousands of works were minted in the early, **pre-AI days of crypto art**, many by artists who were taking a real chance on a strange new idea.
+
+So we built **[OriginKnown](https://originknown.io)**, an homage to KnownOrigin and a home for its history. It's live today. It's an independent project with no affiliation to KnownOrigin or eBay, and everything it shows is public data from Ethereum and IPFS.
+
+## What's in the archive
+
+The numbers, as of today:
+
+- **48,164 artworks** from **5,060 artists**, across all four KODA contract generations (V1 to V4)
+- **48,058** of them fully preserved, every file stored under its original IPFS content ID
+- **60** missing some of their media and **46** whose metadata was never recovered. The archive shows these rather than quietly dropping them, because a gap in the record is part of the record
+- **34,289** images, **7,263** videos, **6,310** GIFs, **192** 3D works and **34** SVGs
+- **32 contracts** mapped, from the original V1 ERC-721 in 2018 to artists' own creator contracts
+
+## Find your own KO art
+
+Paste any address or ENS name into the **[collection page](https://originknown.io/collection)** and you'll see every KnownOrigin token it holds, grouped by edition, each one linked to its **original onchain record**. No wallet connection needed. James's wallet, [jimbobbins.eth](https://originknown.io/collection/jimbobbins.eth), holds **343 tokens across KODA V1, V2 and V3**, and all 339 artworks behind them are archived in full.
+
+<video src="/images/blog/originknown-collection.mp4" poster="/images/blog/originknown-collection-poster.jpg" autoplay muted loop playsinline controls preload="metadata" style="width: 100%; height: auto;" aria-label="Scrolling through the jimbobbins.eth collection on OriginKnown"></video>
+
+Some of the earliest V1 and V2 tokens don't display properly on today's marketplaces. On OriginKnown they do, artwork, metadata and all.
+
+## Rediscover the art
+
+**[Explore](https://originknown.io/explore)** is the whole archive in one place, searchable by title, artist and description, and filterable by **medium, tag, contract version, scarcity and preservation status**. The **[artists directory](https://originknown.io/artists)** lists all 5,060 artists with a sample of their work, and each artist gets their own page.
+
+<video src="/images/blog/originknown-explore.mp4" poster="/images/blog/originknown-explore-poster.jpg" autoplay muted loop playsinline controls preload="metadata" style="width: 100%; height: auto;" aria-label="Scrolling through the Explore page on OriginKnown"></video>
+
+Scrolling through it again, we're struck by how much incredible work came through KO. It deserves to stay findable long after the marketplace that hosted it.
+
+## How the platform was built
+
+This is the part we were most worried about forgetting. The **[contracts explorer](https://originknown.io/contracts)** maps every KnownOrigin contract as a **dependency map**: click one and you get its address, deploy date, Etherscan and source links, and what it depends on.
+
+<video src="/images/blog/originknown-contracts.mp4" poster="/images/blog/originknown-contracts-poster.jpg" autoplay muted loop playsinline controls preload="metadata" style="width: 100%; height: auto;" aria-label="Clicking through the KnownOrigin contract dependency map"></video>
+
+The V3 map shows how KO's later contracts were split up. Minting, primary and secondary sales, gated drops and collaborations each got their own contract, all hanging off a single **KODA V3** token contract.
+
+![The KODA V3 contract and the modules that depend on it, in the OriginKnown contracts explorer](/images/blog/originknown-contracts-koda-v3.jpg)
+
+## Under the hood
+
+Preserving roughly a terabyte of art is mostly a data engineering problem, and the archive barely changes once it's built. So **the heavy lifting happens offline**, and the live services only ever read.
+
+```
+IPFS gateways + Ethereum
+        │  onchain data, fetch originals, enumerate editions
+        ▼
+Backup pipeline (download, store, validate CIDs)
+        │  
+        ▼
+Backup Storage Box 
+        │  
+        ▼
+Archive gateway  ──►  originknown.io + open API
+```
+
+- **Backup pipeline.** A set of resumable Node scripts works through around **123,000 IPFS content IDs**, rotating across gateways and backing off when rate-limited. Editions are enumerated straight from Ethereum with **Multicall3**, then an audit step checks what was fetched and an export step builds a **SQLite index** of every token, edition and file.
+- **Storage.** The originals, about **1 TB**, sit on a Storage Box under their original IPFS paths, alongside the index.
+- **Archive gateway.** A small service using the built-in `node:sqlite` module against a read-only copy of the index. If the archive doesn't hold a file, it hands the request off to public IPFS gateways, and in the background it checks who on IPFS still advertises each CID.
+- **The site.** **Next.js** and React, using [viem](https://viem.sh) to read each token's `tokenURI` live from the KODA contracts, and `@google/model-viewer` for the 3D works.
+
+## Built for agents too
+
+The gateway sits behind an **open, read-only API** at `archive.originknown.io/v1` (CORS open, no keys). Search, token lookups, artist pages and full artwork records are all there:
+
+```js
+const res = await fetch(
+  'https://archive.originknown.io/v1/search?q=skull&medium=gif&limit=3'
+);
+const { total, results } = await res.json();
+// total: 268. Each result has the title, artist, contract, token and preservation status
+```
+
+There's also an **[agent skill](https://originknown.io/skills/originknown/SKILL.md)**, plus [llms.txt](https://originknown.io/llms.txt) and an [/agents](https://originknown.io/agents) page, so you can point Claude or any other agent that reads skills at the archive and ask things like "what did XCOPY make on KnownOrigin?" and get real answers, with links back to each work.
+
+We think this matters for archives more generally. More and more people will find things by asking an assistant rather than browsing a site, and an archive that agents can read properly stays useful for a lot longer.
+
+
